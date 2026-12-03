@@ -5,7 +5,7 @@
 > Spec: [plan_in_depth/M16_Counselor.md](plan_in_depth/M16_Counselor.md) · Ports: API `8116`, web `5216` ([PORTS.txt](PORTS.txt))
 
 ```bash
-git clone https://github.com/MNEMOS-PREP/Counselor
+git clone https://github.com/WePrepare/Counselor
 cd Counselor/Backend
 python -m venv .venv && .venv/Scripts/python -m pip install -e ".[dev]"
 .venv/Scripts/python -m pytest          # no network, no API key
