@@ -1,6 +1,6 @@
 ===============================================================================
   M16 — COUNSELOR · DEPENDENCIES
-  Repo: https://github.com/MNEMOS-PREP/Counselor
+  Repo: https://github.com/WePrepare/Counselor
   Spec: plan_in_depth/M16_Counselor.md
   Last updated: 2026-10-29
 ===============================================================================
