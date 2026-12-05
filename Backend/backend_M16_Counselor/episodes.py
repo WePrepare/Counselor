@@ -26,6 +26,7 @@ from datetime import datetime
 from typing import Any
 
 from ai_core.timeutil import as_utc, utcnow
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
 from . import casefile, config, counselors, plan, script
@@ -37,14 +38,25 @@ log = logging.getLogger("uvicorn.error")
 
 
 def settings_for(db: Session, candidate_id: str) -> CounselSettings:
+    """A student's settings, made with the defaults on their first visit.
+
+    Today and the counsel page ask at the same moment, so two requests can both
+    find no row and both insert one; the second lost on the primary key and
+    answered 500 (Deployment_Analysis clearance, FINDINGS H7). The loser now
+    reads the row the winner wrote.
+    """
     found = db.get(CounselSettings, candidate_id)
     if found is not None:
         return found
-    fresh = CounselSettings(candidate_id=candidate_id)
-    db.add(fresh)
-    db.commit()
-    db.refresh(fresh)
-    return fresh
+    db.add(CounselSettings(candidate_id=candidate_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # a concurrent first visit made it first
+    found = db.get(CounselSettings, candidate_id)
+    if found is None:  # pragma: no cover - the insert failed for another reason
+        raise RuntimeError(f"could not create counsel settings for {candidate_id}")
+    return found
 
 
 def latest(db: Session, candidate_id: str) -> Episode | None:
