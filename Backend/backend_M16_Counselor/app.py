@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 from ai_core.dependencies import DependencyRegistry
 from ai_core.signed_identity import install_from_env
+from ai_core.student_keys import ActingStudentMiddleware
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func
@@ -41,6 +42,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+#: A student's request is their work: its model calls use their own Groq key when they
+#: saved one (`ai_core.student_keys`).
+app.add_middleware(ActingStudentMiddleware)
+
 app.include_router(router)
 
 
