@@ -24,3 +24,16 @@ GROQ_API_KEYS="your-groq-key"
 
   Optional: M16_MODEL_SCRIPT moves the job to another model (any id
   `ai_core.models` knows), without moving the rest of the platform.
+
+-------------------------------------------------------------------------------
+  STUDENTS' OWN KEYS (2026-12-17)
+-------------------------------------------------------------------------------
+
+  STUDENT_KEYS      Whose Groq key pays for a student's talks.
+                      prefer    the student's, if they saved one in Settings,
+                                else GROQ_API_KEYS (default)
+                      required  only the student's
+                      off       always GROQ_API_KEYS
+                    Set the same value in every module.
+
+                    The key comes from M04, so M04_BASE_URL must reach it.

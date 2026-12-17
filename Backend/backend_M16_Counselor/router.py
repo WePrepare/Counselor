@@ -27,6 +27,7 @@ import uuid
 from datetime import timedelta
 from typing import Annotated, Literal
 
+from ai_core import student_keys
 from ai_core.timeutil import as_utc, utcnow
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -63,7 +64,9 @@ def set_reader(reader: Reader | None) -> None:
 
 def _write_later(episode_id: uuid.UUID) -> None:
     with Session(db.engine) as session:
-        episodes.write(session, get_reader(), get_llm(), episode_id)
+        found = session.get(Episode, episode_id)
+        with student_keys.acting_for(found.candidate_id if found else None):
+            episodes.write(session, get_reader(), get_llm(), episode_id)
 
 
 def _resume_if_lost(episode: Episode, tasks: BackgroundTasks) -> None:
@@ -235,7 +238,9 @@ _starting = threading.Lock()
 
 def _walk_later(walk_id: uuid.UUID) -> None:
     with Session(db.engine) as session:
-        walks.write(session, get_reader(), get_llm(), walk_id)
+        found = session.get(Walkthrough, walk_id)
+        with student_keys.acting_for(found.candidate_id if found else None):
+            walks.write(session, get_reader(), get_llm(), walk_id)
 
 
 def _write_walk(session: Session, walk: Walkthrough, tasks: BackgroundTasks) -> None:
