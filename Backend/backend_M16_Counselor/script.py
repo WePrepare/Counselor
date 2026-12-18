@@ -181,6 +181,19 @@ def held_to(
             by_key[key].append({"text": text, "cites": cites})
             kept += 1
     filled = {c["key"]: c["lines"] for c in template["chapters"]}
+    # A topic or paraphrase can pass the citation rules without ever
+    # letting the student hear their own words. Reuse the report excerpt.
+    best = case.fact("best")
+    quote = best.data.get("quote") if best else None
+    if best and quote and by_key["hello"] and not any(
+        quote in line["text"] and best.id in line["cites"]
+        for lines in by_key.values()
+        for line in lines
+    ):
+        for line in filled["hello"]:
+            if best.id in line["cites"] and quote in line["text"]:
+                by_key["hello"].append({"text": line["text"], "cites": line["cites"]})
+                break
     chapters = []
     for key, title in CHAPTERS:
         lines = by_key[key] or filled.get(key, [])
