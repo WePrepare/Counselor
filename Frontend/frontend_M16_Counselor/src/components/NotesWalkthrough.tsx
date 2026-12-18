@@ -79,8 +79,20 @@ export function NotesWalkthrough() {
     if (walk.isError) {
       return (
         <Centre>
-          <p className="text-ink-soft">Your notes could not be opened for this.</p>
-          <Link to={back.to} className="mt-3 text-brand underline">{back.label}</Link>
+          <p className="text-lg text-ink">This walk-through can&rsquo;t be opened right now</p>
+          <p className="mt-1 max-w-md text-center text-sm text-ink-soft">
+            The mentor service didn&rsquo;t answer. Your notes are all still on the interview&rsquo;s page.
+          </p>
+          <div className="mt-4 flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => walk.refetch()}
+              className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-hover"
+            >
+              Try again
+            </button>
+            <Link to={back.to} className="text-sm font-medium text-brand hover:underline">{back.label}</Link>
+          </div>
         </Centre>
       );
     }

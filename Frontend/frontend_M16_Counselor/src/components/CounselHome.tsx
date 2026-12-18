@@ -11,6 +11,13 @@ import type { Mode } from "../types";
 import { CounselNudge } from "./CounselNudge";
 import { CounselorPicker } from "./CounselorPicker";
 
+/** 2 as "2nd", 3 as "3rd": "every 3rd interview". */
+function ordinal(n: number): string {
+  const tens = n % 100;
+  if (tens >= 11 && tens <= 13) return `${n}th`;
+  return `${n}${["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+}
+
 export function CounselHome() {
   const session = useSession();
   const candidateId = candidateIdOf(session);
@@ -105,30 +112,32 @@ export function CounselHome() {
           </div>
           <div>
             <h2 className="text-sm font-semibold text-ink">How often</h2>
-            <div className="mt-2 flex gap-2" role="group" aria-label="A talk after every N interviews">
+            {/* Pills sized to their words (2026-12-10): in thirds of the panel "Every interview" broke over two
+                lines, and "Every 2" did not say every 2 of what. */}
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="A talk after every N interviews">
               {(s?.every_choices ?? [1, 2, 3]).map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => save.mutate({ every: n })}
                   aria-pressed={s?.every === n}
-                  className={`flex-1 rounded-lg border px-2 py-1.5 text-sm ${s?.every === n ? "border-brand bg-brand-soft text-ink" : "border-line text-ink-soft"}`}
+                  className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm ${s?.every === n ? "border-brand bg-brand-soft text-ink" : "border-line text-ink-soft hover:border-line-strong hover:text-ink"}`}
                 >
-                  {n === 1 ? "Every interview" : `Every ${n}`}
+                  {n === 1 ? "Every interview" : `Every ${ordinal(n)}`}
                 </button>
               ))}
             </div>
           </div>
           <div>
             <h2 className="text-sm font-semibold text-ink">How</h2>
-            <div className="mt-2 flex gap-2" role="group" aria-label="How to have the talk">
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="How to have the talk">
               {(["video", "audio", "text"] as Mode[]).map((m) => (
                 <button
                   key={m}
                   type="button"
                   onClick={() => save.mutate({ mode: m })}
                   aria-pressed={s?.mode === m}
-                  className={`flex-1 rounded-lg border px-2 py-1.5 text-sm ${s?.mode === m ? "border-brand bg-brand-soft text-ink" : "border-line text-ink-soft"}`}
+                  className={`whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm ${s?.mode === m ? "border-brand bg-brand-soft text-ink" : "border-line text-ink-soft hover:border-line-strong hover:text-ink"}`}
                 >
                   {m === "video" ? "Watch" : m === "audio" ? "Listen" : "Read"}
                 </button>
