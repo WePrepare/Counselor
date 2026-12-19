@@ -1,12 +1,15 @@
 """When a talk is due, and writing one.
 
 **Due.** A talk comes after every N finished interviews — 1, 2 or 3, the
-student's choice, 1 unless they say. The interviews counted are the ones that
-ended after the last talk was made (or all of them, before the first), so a
-student back after a week with three interviews gets ONE talk about the three,
-not three talks. A talk that is ready and not yet heard is the one shown; no
-second is made on top of it — until N more interviews have ended since it was
-made. Then it is stale, and ONE new talk covers its interviews and the new
+student's choice, 1 unless they say. The interviews counted are the ones no
+talk covers yet (every talk records the interviews it is about; a failed one
+covers none), so a student back after a week with three interviews gets ONE
+talk about the three, not three talks. (Until 2026-12-10 they were the ones
+that ended after the last talk was MADE: an interview ending in the same clock
+tick, or between reading the history and saving the talk, was in no talk.)
+A talk that is ready and not yet heard is the one shown; no
+second is made on top of it — until N more interviews have ended that no talk
+covers. Then it is stale, and ONE new talk covers its interviews and the new
 ones; the old one stays in the list as far as it was heard. (Before
 2026-11-15 an unfinished talk was shown for good, so every interview after it
 went without one.)
@@ -25,7 +28,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from ai_core.timeutil import as_utc, utcnow
+from ai_core.timeutil import utcnow
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
@@ -75,12 +78,18 @@ def waiting(db: Session, candidate_id: str) -> Episode | None:
     return None
 
 
-def new_interviews(history: list[dict[str, Any]], since: datetime | None) -> list[dict[str, Any]]:
-    """Interviews that ended after `since`, newest first."""
+def covered(db: Session, candidate_id: str) -> set[str]:
+    """The interviews a talk already covers. A failed talk gave nothing, so it covers none."""
+    talks = db.exec(
+        select(Episode).where(Episode.candidate_id == candidate_id, Episode.status != "failed")
+    ).all()
+    return {str(s) for talk in talks for s in talk.sessions}
+
+
+def new_interviews(history: list[dict[str, Any]], done: set[str]) -> list[dict[str, Any]]:
+    """Ended interviews no talk covers yet, newest first."""
     ended = [h for h in history if h.get("status") == "ended" and h.get("ended_at")]
-    fresh = [
-        h for h in ended if since is None or casefile.parse_time(h["ended_at"]) > as_utc(since)
-    ]
+    fresh = [h for h in ended if str(h["id"]) not in done]
     return sorted(fresh, key=lambda h: str(h["ended_at"]), reverse=True)
 
 
@@ -101,20 +110,14 @@ def check(db: Session, reader: Reader, candidate_id: str) -> dict[str, Any]:
         return {"due": False, "episode": None, "until_next": None, "reason": "M06 is not answering"}
     if shown is not None:
         # The talk left unheard is shown until `every` more interviews have
-        # ended since it was made; then one new talk covers both lots.
-        newer = new_interviews(history, shown.created_at)
+        # ended that no talk covers; then one new talk covers both lots.
+        newer = new_interviews(history, covered(db, candidate_id))
         if len(newer) < settings.every:
             return keep
         ids = [str(h["id"]) for h in newer]
         return _made(db, candidate_id, settings, ids + [s for s in shown.sessions if s not in ids])
-    # Counted from the last talk that was made; a failed one gave nothing, so
-    # its interviews are still owed one.
-    last = db.exec(
-        select(Episode)
-        .where(Episode.candidate_id == candidate_id, Episode.status != "failed")
-        .order_by(desc(Episode.created_at))
-    ).first()
-    fresh = new_interviews(history, last.created_at if last else None)
+    # A failed talk gave nothing, so its interviews are still owed one.
+    fresh = new_interviews(history, covered(db, candidate_id))
     if len(fresh) < settings.every:
         return {
             "due": False,
