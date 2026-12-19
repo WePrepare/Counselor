@@ -29,6 +29,7 @@ from datetime import datetime
 from typing import Any
 
 from ai_core.timeutil import utcnow
+from sqlalchemy import literal_column
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, desc, select
 
@@ -62,11 +63,24 @@ def settings_for(db: Session, candidate_id: str) -> CounselSettings:
     return found
 
 
+def newest_first(db: Session) -> list:
+    """Talks by when they were made, newest first.
+
+    Two talks can share a `created_at`: Windows' clock moves in 15.6 ms steps, and a
+    stale talk and the one that replaces it are made one request apart. Their UUIDs say
+    nothing about order, so on SQLite the rowid (insertion order) breaks the tie
+    (2026-12-20: `test_a_talk_left_unheard_gives_way_once_more_interviews_end` failed
+    whenever both landed in one tick, and the old talk was shown as the latest).
+    """
+    order = [desc(Episode.created_at)]
+    if db.get_bind().dialect.name == "sqlite":
+        order.append(literal_column("rowid").desc())
+    return order
+
+
 def latest(db: Session, candidate_id: str) -> Episode | None:
     return db.exec(
-        select(Episode)
-        .where(Episode.candidate_id == candidate_id)
-        .order_by(desc(Episode.created_at))
+        select(Episode).where(Episode.candidate_id == candidate_id).order_by(*newest_first(db))
     ).first()
 
 
