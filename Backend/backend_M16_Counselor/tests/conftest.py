@@ -93,5 +93,9 @@ def fresh_db():
     from sqlmodel import SQLModel
 
     SQLModel.metadata.drop_all(db.engine)
+    # The version table is not on the metadata: drop it too, so the next
+    # db.init() builds the tables again from migrations/.
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql("DROP TABLE IF EXISTS alembic_version_m16")
     db.init()
     yield
