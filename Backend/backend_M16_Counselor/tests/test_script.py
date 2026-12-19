@@ -136,6 +136,12 @@ def test_a_good_model_talk_is_kept_in_the_canonical_order():
     assert (
         talk["chapters"][0]["lines"][0]["text"] == "Riya, that sorting answer was the real thing."
     )
+    quote = case.fact("best").data["quote"]
+    assert quote
+    assert any(
+        quote in line["text"] and best in line["cites"]
+        for line in talk["chapters"][0]["lines"]
+    )
 
 
 def test_a_promise_about_how_it_will_turn_out_is_cut():
