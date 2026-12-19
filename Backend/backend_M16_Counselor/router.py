@@ -27,12 +27,16 @@ import uuid
 from datetime import timedelta
 from typing import Annotated, Literal
 
+from ai_core import student_keys
+from ai_core.guard import require_candidate
+from ai_core.identity import Principal
 from ai_core.timeutil import as_utc, utcnow
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import Session, desc, select
 
 from . import config, counselors, db, episodes, walks
+from . import erase as erase_module
 from .access import enforce_access
 from .llm import get_llm
 from .models import Episode, Walkthrough
@@ -63,7 +67,9 @@ def set_reader(reader: Reader | None) -> None:
 
 def _write_later(episode_id: uuid.UUID) -> None:
     with Session(db.engine) as session:
-        episodes.write(session, get_reader(), get_llm(), episode_id)
+        found = session.get(Episode, episode_id)
+        with student_keys.acting_for(found.candidate_id if found else None):
+            episodes.write(session, get_reader(), get_llm(), episode_id)
 
 
 def _resume_if_lost(episode: Episode, tasks: BackgroundTasks) -> None:
@@ -106,6 +112,19 @@ class SettingsIn(BaseModel):
     counselor_id: str | None = None
     mode: Literal["video", "audio", "text"] | None = None
     paused: bool | None = None
+
+
+@router.delete("/candidates/{candidate_id}", tags=["rights"])
+def erase_candidate(
+    candidate_id: str,
+    session: SessionDep,
+    principal: Principal | None = Depends(enforce_access),
+) -> dict:
+    """Settings' "Delete everything", M16's part (2026-12-10): every talk (each quoting the
+    student's answers), walkthrough and setting held on them. The student or an admin only."""
+    require_candidate(principal, candidate_id)
+    removed = erase_module.erase(session, candidate_id)
+    return {"module": "M16", "candidate_id": candidate_id, "deleted": removed}
 
 
 @router.get("/candidates/{candidate_id}/settings")
@@ -235,7 +254,9 @@ _starting = threading.Lock()
 
 def _walk_later(walk_id: uuid.UUID) -> None:
     with Session(db.engine) as session:
-        walks.write(session, get_reader(), get_llm(), walk_id)
+        found = session.get(Walkthrough, walk_id)
+        with student_keys.acting_for(found.candidate_id if found else None):
+            walks.write(session, get_reader(), get_llm(), walk_id)
 
 
 def _write_walk(session: Session, walk: Walkthrough, tasks: BackgroundTasks) -> None:
