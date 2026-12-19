@@ -33,7 +33,7 @@ from ai_core.identity import Principal
 from ai_core.timeutil import as_utc, utcnow
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlmodel import Session, desc, select
+from sqlmodel import Session, select
 
 from . import config, counselors, db, episodes, walks
 from . import erase as erase_module
@@ -195,7 +195,7 @@ def list_episodes(candidate_id: str, session: SessionDep) -> list[dict]:
     rows = session.exec(
         select(Episode)
         .where(Episode.candidate_id == candidate_id, Episode.status != "failed")
-        .order_by(desc(Episode.created_at))
+        .order_by(*episodes.newest_first(session))
         .limit(30)
     ).all()
     return [episodes.view(e) for e in rows]
