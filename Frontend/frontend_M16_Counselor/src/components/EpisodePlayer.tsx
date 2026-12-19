@@ -43,8 +43,21 @@ export function EpisodePlayer() {
   if (episode.isError || !episode.data) {
     return (
       <Centre>
-        <p className="text-ink-soft">This talk could not be opened.</p>
-        <Link to="/counsel" className="mt-3 text-brand underline">Back to your talks</Link>
+        {/* Round 3: a reason and a way on, not one grey line. */}
+        <p className="text-lg text-ink">This talk can&rsquo;t be opened right now</p>
+        <p className="mt-1 max-w-md text-center text-sm text-ink-soft">
+          The mentor service didn&rsquo;t answer. Your talks are kept; try again in a moment.
+        </p>
+        <div className="mt-4 flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => episode.refetch()}
+            className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-hover"
+          >
+            Try again
+          </button>
+          <Link to="/counsel" className="text-sm font-medium text-brand hover:underline">Back to your talks</Link>
+        </div>
       </Centre>
     );
   }

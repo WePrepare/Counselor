@@ -16,11 +16,17 @@ import { InterviewerPhoto, candidateIdOf, useSession } from "@ai/core";
 import { useCounselors, useSettings } from "../api";
 import { CounselNudge } from "./CounselNudge";
 
+/** Wide enough that the open panel clears the notes column. */
+const ROOM_FOR_PANEL = 1680;
+
 export function NotesCounsel({ sessionId }: { sessionId: string }) {
   const candidateId = candidateIdOf(useSession());
   const settings = useSettings(candidateId);
   const counselors = useCounselors();
-  const [folded, setFolded] = useState(false);
+  // 2026-12-10: open only where there is room beside the notes. At 1440 px the
+  // 22 rem panel sat on the right edge of every question; there it starts as a
+  // small pill — the face and one line — and opens on a click.
+  const [folded, setFolded] = useState(() => typeof window !== "undefined" && window.innerWidth < ROOM_FOR_PANEL);
   const who =
     counselors.data?.find((c) => c.id === settings.data?.counselor_id) ?? counselors.data?.find((c) => c.default);
   if (!who) return null;
@@ -35,15 +41,20 @@ export function NotesCounsel({ sessionId }: { sessionId: string }) {
   // transformed container measures `fixed` from itself).
   return createPortal(
     folded ? (
+      // A square box around the round pill: Rovix finds what sits in the corner by
+      // the point 28 px in, which a rounded corner leaves outside every element.
+      <div className="fixed bottom-6 right-6 z-40">
       <button
         type="button"
         onClick={() => setFolded(false)}
-        className="fixed bottom-6 right-6 z-40 rounded-full shadow-2xl"
+        className="flex items-center gap-2.5 rounded-full border border-brand-line bg-surface-raised py-1.5 pl-1.5 pr-4 shadow-2xl transition hover:bg-surface-sunken"
         aria-label={`Go through these notes with ${who.name}`}
         title={`Go through these notes with ${who.name}`}
       >
-        {face("h-14 w-14")}
+        {face("h-10 w-10")}
+        <span className="text-sm font-medium text-ink">Go through with {who.name}</span>
       </button>
+      </div>
     ) : (
       <div className="fixed bottom-6 right-6 z-40 flex w-[22rem] flex-col gap-2">
         <CounselNudge className="shadow-2xl" />
