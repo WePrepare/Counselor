@@ -186,7 +186,11 @@ def held_to(
             raw_text = str(line.get("text") or "").translate(SPOKEN)
             text = re.sub(r"\s+", " ", raw_text).replace(" ,", ",").strip()
             cites = [str(c) for c in line.get("cites") or []]
-            if breaks_rules(text, cites, sources) or misattributes(text, cites, sources):
+            if (
+                breaks_rules(text, cites, sources)
+                or misattributes(text, cites, sources)
+                or contradicts_chapter(key, text)
+            ):
                 dropped += 1
                 continue
             by_key[key].append({"text": text, "cites": cites})
@@ -226,6 +230,22 @@ def breaks_rules(text: str, cites: list[str], sources: dict[str, str]) -> bool:
         return True
     cited = " ".join(sources[c] for c in cites)
     return any(n not in cited for n in NUMBER.findall(text))
+
+
+#: What a line under "What went well" must not say: the model wrote "You said OpenCV and Image Processing, NLP
+#: Fundamentals held you back" under that heading, about topics the notes marked as held up (20 Dec live run,
+#: row 20). Phrases that are about something going wrong, not the cheerful ones that merely contain "held".
+NOT_WELL = re.compile(
+    r"\b(?:held|hold|holding)\s+you\s+back\b|\blet\s+you\s+down\b|\bweak(?:ness(?:es)?)?\b"
+    r"|\bgaps?\b|\bstruggl\w*\b|\b(?:fell|fall|falling)\s+short\b|\btripped\b|\bwhat\s+(?:didn'?t|did\s+not)\b",
+    re.I,
+)
+
+
+def contradicts_chapter(key: str, text: str) -> bool:
+    """Whether a line says the opposite of its chapter's heading. Only "What went well" is checked: the
+    other chapters may be about either."""
+    return key == "well" and bool(NOT_WELL.search(text))
 
 
 def misattributes(text: str, cites: list[str], sources: dict[str, str]) -> bool:
