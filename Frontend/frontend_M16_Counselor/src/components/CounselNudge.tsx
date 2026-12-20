@@ -49,7 +49,10 @@ export function CounselNudge({
       </div>
       {!writing && (
         <span className="shrink-0 rounded-full bg-brand px-3 py-1.5 text-xs font-semibold text-on-brand">
-          {started ? "Carry on" : "Play"}
+          {/* The card is a link to the talk's cover, where the Play button is: audio must start on a click on
+              the page that plays it. "Play" here promised playback and led to a second "Play" (20 Dec live
+              run, row 19). */}
+          {started ? "Carry on" : "Open"}
         </span>
       )}
     </>
