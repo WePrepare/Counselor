@@ -65,6 +65,17 @@ SPOKEN = str.maketrans(
     {"‑": "-", "‐": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "—": ", ", "–": ", ", " ": " "}
 )
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
+#: A line that puts words in the student's mouth ("You said ...", "you told me").
+ATTRIBUTION = re.compile(
+    r"\byou(?:'ve|\s+have|'d|\s+had)?\s+"
+    r"(?:said|told|mentioned|called|described|wrote|admitted|answered|explained|"
+    r"claimed|stated|put it)\b"
+    r"|\b(?:in\s+)?your\s+own\s+words\b",
+    re.I,
+)
+#: What a cited fact says when it carries the student's own words: the best and
+#: gap facts ('They said: "..."') and the promise ("they said yes to ...").
+STUDENT_WORDS = re.compile(r"\bthey said\b", re.I)
 
 SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -111,7 +122,7 @@ You write a short talk, spoken aloud, in seven chapters, in this order:
 - bye: one line, specific encouragement that fits {name}, then their sign-off.
 
 Rules — a line that breaks one is deleted:
-1. Every line lists in "cites" the ids it stands on: fact ids (F1, F2, ...), plan ids (P1, P2, P3) or "ask". Say nothing that is not in what you cite.
+1. Every line lists in "cites" the ids it stands on: fact ids (F1, F2, ...), plan ids (P1, P2, P3) or "ask". Say nothing that is not in what you cite. Only say "you said" or "you told me" about a fact that quotes them ("They said: ...") or records their promise; for any other fact say what the interview showed, not what they said.
 2. Every number you say must appear in what you cite. Never invent a count, a date, a score or a percentage. There are no scores to give.
 3. No empty praise ("great job", "amazing", "keep it up"), no cruelty ("you're not ready"), no comparing them with other students, no guilt.
 4. Spoken English: short sentences, plain words, at most two sentences and about 30 words a line. No lists, no symbols, no emoji, no markdown.
@@ -175,7 +186,7 @@ def held_to(
             raw_text = str(line.get("text") or "").translate(SPOKEN)
             text = re.sub(r"\s+", " ", raw_text).replace(" ,", ",").strip()
             cites = [str(c) for c in line.get("cites") or []]
-            if breaks_rules(text, cites, sources):
+            if breaks_rules(text, cites, sources) or misattributes(text, cites, sources):
                 dropped += 1
                 continue
             by_key[key].append({"text": text, "cites": cites})
@@ -215,6 +226,15 @@ def breaks_rules(text: str, cites: list[str], sources: dict[str, str]) -> bool:
         return True
     cited = " ".join(sources[c] for c in cites)
     return any(n not in cited for n in NUMBER.findall(text))
+
+
+def misattributes(text: str, cites: list[str], sources: dict[str, str]) -> bool:
+    """Whether the line says the student said something, on facts that hold none
+    of their words. "You said the gap was NoSQL" on a weak-topics fact is the
+    case: the topic is real, but they never said it."""
+    if not ATTRIBUTION.search(text):
+        return False
+    return not any(STUDENT_WORDS.search(sources.get(c, "")) for c in cites)
 
 
 def _asks(text: str, ask: dict) -> bool:
