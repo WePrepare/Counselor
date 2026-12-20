@@ -83,6 +83,47 @@ def test_a_line_with_an_invented_number_praise_or_no_citation_is_cut():
     assert by_key["ask"]["lines"][0]["text"] == "Will you do 2 more interviews by Sunday?"
 
 
+def test_a_line_may_say_you_said_only_on_a_fact_that_holds_their_words():
+    case, steps, ask, kabir = parts()
+    gap, fix = case.fact("gap"), case.fact("fix")
+    assert "They said:" in gap.text and "said" not in fix.text
+    raw = {
+        "chapters": [
+            {
+                "key": "didnt",
+                "lines": [
+                    # J4: their words attributed on a fact that holds none.
+                    {"text": "You said the gap was hashing.", "cites": [fix.id]},
+                    {"text": "You told me the gap was hashing.", "cites": [fix.id]},
+                    {"text": "Hashing is the one, in your own words.", "cites": [fix.id]},
+                    # The same wording on the fact that quotes them is fine.
+                    {"text": "You said you weren't sure about the assumptions.", "cites": [gap.id]},
+                    # No attribution: the fact stands on its own.
+                    {"text": "Hashing is the one to work on.", "cites": [fix.id]},
+                ],
+            }
+        ]
+    }
+    template = script.template_script(case, kabir, steps, ask)
+    talk, kept, dropped = script.held_to(raw, case, steps, ask, template)
+    assert (kept, dropped) == (2, 3)
+    didnt = next(c for c in talk["chapters"] if c["key"] == "didnt")
+    assert [line["text"] for line in didnt["lines"]] == [
+        "You said you weren't sure about the assumptions.",
+        "Hashing is the one to work on.",
+    ]
+
+
+def test_a_line_may_say_you_said_on_the_promise_they_made():
+    case, steps, ask, _ = parts()
+    sources = {f.id: f.text for f in case.facts}
+    promise = next((f for f in case.facts if f.kind == "promise"), None)
+    if promise:  # present only when the case has a previous talk
+        assert not script.misattributes("Last time you said you'd practise.", [promise.id], sources)
+    name = case.fact("name").id
+    assert script.misattributes("Last time you said you'd practise.", [name], sources)
+
+
 def test_an_ask_line_that_does_not_ask_is_replaced_by_the_one_that_does():
     case, steps, ask, kabir = parts()
     raw = {
