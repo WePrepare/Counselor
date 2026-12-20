@@ -223,3 +223,39 @@ def test_typography_a_voice_reads_badly_is_said_plainly():
     )
     line = next(c for c in talk["chapters"] if c["key"] == "didnt")["lines"][0]["text"]
     assert line == "Your walk-through on hashing, that's the one."
+
+
+def test_a_went_well_line_cannot_say_a_topic_held_you_back():
+    """Row 20: "You said OpenCV and Image Processing, NLP Fundamentals held you back" under "What went well",
+    about topics the notes marked as held up."""
+    case, steps, ask, kabir = parts()
+    held = case.fact("held")
+    raw = {
+        "chapters": [
+            {
+                "key": "well",
+                "lines": [
+                    {"text": "Hashing and Graphs held you back.", "cites": [held.id]},
+                    {"text": "Your weak spot was graphs.", "cites": [held.id]},
+                    {"text": "What held up: hashing, in the end.", "cites": [held.id]},
+                ],
+            },
+            {
+                # The same words are honest under "What didn't".
+                "key": "didnt",
+                "lines": [{"text": "Hashing held you back a little.", "cites": [held.id]}],
+            },
+        ]
+    }
+    template = script.template_script(case, kabir, steps, ask)
+    talk, kept, dropped = script.held_to(raw, case, steps, ask, template)
+    assert (kept, dropped) == (2, 2)
+    by_key = {c["key"]: c for c in talk["chapters"]}
+    assert [line["text"] for line in by_key["well"]["lines"]] == ["What held up: hashing, in the end."]
+    assert [line["text"] for line in by_key["didnt"]["lines"]] == ["Hashing held you back a little."]
+
+
+def test_only_the_well_chapter_is_held_to_its_heading():
+    assert script.contradicts_chapter("well", "That one held you back.")
+    assert not script.contradicts_chapter("well", "Your answer on hashing held up when they pushed.")
+    assert not script.contradicts_chapter("didnt", "That one held you back.")
