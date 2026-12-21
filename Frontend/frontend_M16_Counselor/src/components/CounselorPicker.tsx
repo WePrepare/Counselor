@@ -7,7 +7,7 @@
  * talk; it never changes the facts in one.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { InterviewerPhoto, Spinner, useInterviewerVoice } from "@ai/core";
 
@@ -30,6 +30,14 @@ export function CounselorPicker({
   // hook can say all four.
   const voice = useInterviewerVoice(null);
   const [picked, setPicked] = useState<string | null>(current ?? null);
+  // "Hear" said nothing between the click and the voice, which takes a moment to make (21 Dec live run, #37).
+  const [asked, setAsked] = useState<string | null>(null);
+  useEffect(() => {
+    if (!asked) return;
+    if (voice.speakingKey === `sample:${asked}`) return setAsked(null);
+    const gaveUp = window.setTimeout(() => setAsked(null), 8000);
+    return () => window.clearTimeout(gaveUp);
+  }, [asked, voice.speakingKey]);
   const first = studentName.trim().split(/\s+/)[0] || "there";
 
   if (counselors.isLoading) return <Spinner label="Loading" />;
@@ -53,7 +61,8 @@ export function CounselorPicker({
                 chosen ? "border-brand ring-2 ring-brand/30" : "border-line"
               }`}
             >
-              <button type="button" onClick={() => setPicked(p.id)} className="relative aspect-[4/5] w-full bg-neutral-900" aria-pressed={chosen}>
+              {/* Square, as the portraits are: a 4:5 frame left an empty grey band above every face (#37). */}
+              <button type="button" onClick={() => setPicked(p.id)} className="relative aspect-square w-full bg-neutral-900" aria-pressed={chosen}>
                 <InterviewerPhoto persona={p.id} name={p.name} fill />
                 <span className="absolute right-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-semibold text-white">AI</span>
               </button>
@@ -64,15 +73,17 @@ export function CounselorPicker({
                 <div className="mt-3 flex gap-2">
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      setAsked(p.id);
                       voice.speak(
                         [{ text: `Hi ${first}. I'm ${p.name}. Let's look at how your interviews are going.`, personaId: p.id, voiceId: p.voice_id, id: p.id }],
                         `sample:${p.id}`,
-                      )
-                    }
+                      );
+                    }}
+                    aria-busy={asked === p.id}
                     className="rounded-lg border border-line px-2.5 py-1 text-xs text-ink hover:bg-surface-sunken"
                   >
-                    {voice.speakingKey === `sample:${p.id}` ? "Playing…" : "Hear"}
+                    {voice.speakingKey === `sample:${p.id}` ? "Playing…" : asked === p.id ? "Loading…" : "Hear"}
                   </button>
                   <button
                     type="button"

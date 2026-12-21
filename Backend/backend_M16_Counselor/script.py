@@ -127,6 +127,7 @@ Rules — a line that breaks one is deleted:
 3. No empty praise ("great job", "amazing", "keep it up"), no cruelty ("you're not ready"), no comparing them with other students, no guilt.
 4. Spoken English: short sentences, plain words, at most two sentences and about 30 words a line. No lists, no symbols, no emoji, no markdown.
 5. {address} Talk to them ("you"), not about them.
+6. Only what the app does: interviews are taken or started, never booked or scheduled, because there is nothing to book.
 Total: 9 to 14 lines."""
 
 
