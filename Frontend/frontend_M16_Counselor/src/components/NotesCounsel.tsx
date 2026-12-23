@@ -43,20 +43,20 @@ export function NotesCounsel({ sessionId }: { sessionId: string }) {
     folded ? (
       // A square box around the round pill: Rovix finds what sits in the corner by
       // the point 28 px in, which a rounded corner leaves outside every element.
-      <div className="fixed bottom-6 right-6 z-40">
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] left-4 z-40 sm:left-auto sm:right-6 lg:bottom-6">
       <button
         type="button"
         onClick={() => setFolded(false)}
-        className="flex items-center gap-2.5 rounded-full border border-brand-line bg-surface-raised py-1.5 pl-1.5 pr-4 shadow-2xl transition hover:bg-surface-sunken"
+        className="flex items-center gap-2.5 rounded-full border border-brand-line bg-surface-raised p-1.5 shadow-2xl sm:pr-4 transition hover:bg-surface-sunken"
         aria-label={`Go through these notes with ${who.name}`}
         title={`Go through these notes with ${who.name}`}
       >
         {face("h-10 w-10")}
-        <span className="text-sm font-medium text-ink">Go through with {who.name}</span>
+        <span className="hidden text-sm font-medium text-ink sm:inline">Go through with {who.name}</span>
       </button>
       </div>
     ) : (
-      <div className="fixed bottom-6 right-6 z-40 flex w-[22rem] flex-col gap-2">
+      <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-6 z-40 lg:bottom-6 flex w-[22rem] flex-col gap-2">
         <CounselNudge className="shadow-2xl" />
         <div className="relative rounded-2xl border border-brand-line bg-surface-raised shadow-2xl">
           <Link
