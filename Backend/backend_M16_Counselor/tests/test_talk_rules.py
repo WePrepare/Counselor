@@ -82,6 +82,14 @@ def test_the_drives_step_opens_that_drives_own_mock():
     assert "/mock?company=c1&drive=d1&label=Amazon" in [s["href"] for s in steps]
     steps = plan.actions(build(profile={"drives": [{**known, "drive_id": None}]}))
     assert not any("company=" in s["href"] for s in steps)
+    # No drive picked: its format isn't promised.
+    assert "A mock interview before the Amazon drive" in [s["title"] for s in steps]
+
+
+def test_going_deeper_opens_an_interview_on_that_topic():
+    held = [s for s in plan.actions(build()) if s["title"].startswith("Go deeper on")]
+    assert held
+    assert all(s["href"].startswith("/mock?focus=concept%3A") for s in held)
 
 
 def test_a_resume_question_is_named_by_its_line_never_by_an_id():

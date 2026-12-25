@@ -268,6 +268,12 @@ def build(
         facts.add("best", text, topic=topic, quote=quote(said) if said else "")
 
     held_topics = _unique(about(q, names) for _, q in held)
+    # Each topic's concept, for a focused mock on it; a resume line has none.
+    held_ids = {
+        about(q, names): cid
+        for _, q in held
+        if (cid := str(q.get("concept_id") or "")) and not cid.startswith("claim:")
+    }
     if held_topics:
         facts.add("held", f"What held up: {', '.join(held_topics)}.", topics=held_topics)
 
@@ -419,7 +425,11 @@ def build(
         weekly_goal=goal,
         drive=drive,
         # Two questions can share a topic: the one to fix is not also one to go deeper on.
-        held=[{"topic": t} for t in held_topics if not focus or t != focus["topic"]],
+        held=[
+            {"topic": t, "concept_id": held_ids.get(t, "")}
+            for t in held_topics
+            if not focus or t != focus["topic"]
+        ],
     )
 
 

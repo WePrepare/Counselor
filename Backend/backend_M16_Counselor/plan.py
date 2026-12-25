@@ -54,7 +54,7 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
                 "title": f"Go deeper on {topic}",
                 "why": "It held - the next one asks harder.",
                 "minutes": FOCUSED_MINUTES,
-                "href": "/practice",
+                "href": _focused(case.held[0].get("concept_id", ""), topic),
                 "facts": [held.id] if held else [],
             }
         )
@@ -63,7 +63,11 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
         steps.append(
             {
                 "id": f"P{len(steps) + 1}",
-                "title": f"An interview in {case.drive['label']}'s format",
+                # Its format only when the drive is one we know: a company typed with no drive picked
+                # opened the ordinary setup under this title (25 Dec live run).
+                "title": f"An interview in {case.drive['label']}'s format"
+                if _drive_mock(case.drive) != "/practice"
+                else f"A mock interview before the {case.drive['label']} drive",
                 "why": f"It's {days_away(case.drive['days'])}.",
                 "minutes": INTERVIEW_MINUTES,
                 "href": _drive_mock(case.drive),
@@ -80,7 +84,7 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
                 "title": f"Go deeper on {topic}",
                 "why": "It held - the next one asks harder.",
                 "minutes": FOCUSED_MINUTES,
-                "href": "/practice",
+                "href": _focused(case.held[0].get("concept_id", ""), topic),
                 "facts": [held.id],
             }
         )
