@@ -24,6 +24,7 @@ without M06 there is nothing to talk about, and no talk is made.
 from __future__ import annotations
 
 import logging
+import threading
 import uuid
 from datetime import datetime
 from typing import Any
@@ -39,6 +40,8 @@ from .models import CounselSettings, Episode
 from .upstreams import Reader
 
 log = logging.getLogger("uvicorn.error")
+
+_making = threading.Lock()
 
 
 def settings_for(db: Session, candidate_id: str) -> CounselSettings:
@@ -133,6 +136,10 @@ def check(db: Session, reader: Reader, candidate_id: str) -> dict[str, Any]:
     # A failed talk gave nothing, so its interviews are still owed one.
     fresh = new_interviews(history, covered(db, candidate_id))
     if len(fresh) < settings.every:
+        # Another page may have had the talk made since `waiting` was read above.
+        made = waiting(db, candidate_id)
+        if made is not None:
+            return {**keep, "episode": made}
         return {
             "due": False,
             "episode": None,
@@ -145,15 +152,21 @@ def check(db: Session, reader: Reader, candidate_id: str) -> dict[str, Any]:
 def _made(
     db: Session, candidate_id: str, settings: CounselSettings, sessions: list[str]
 ) -> dict[str, Any]:
-    """A new talk about these interviews (newest first), to be written next."""
-    episode = Episode(
-        candidate_id=candidate_id,
-        counselor_id=counselors.get(settings.counselor_id).id,
-        sessions=sessions,
-    )
-    db.add(episode)
-    db.commit()
-    db.refresh(episode)
+    """A new talk about these interviews (newest first), to be written next.
+
+    One talk, also when two pages ask in the same moment: both find it due, and the
+    second is given the talk the first one made.
+    """
+    who = counselors.get(settings.counselor_id).id
+    with _making:
+        db.commit()  # what this request read before the lock may be out of date
+        made = waiting(db, candidate_id)
+        if made is not None and set(sessions) <= {str(s) for s in made.sessions}:
+            return {"due": True, "episode": made, "until_next": 0, "reason": None}
+        episode = Episode(candidate_id=candidate_id, counselor_id=who, sessions=sessions)
+        db.add(episode)
+        db.commit()
+        db.refresh(episode)
     return {"due": True, "episode": episode, "until_next": 0, "reason": None}
 
 

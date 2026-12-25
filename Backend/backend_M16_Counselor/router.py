@@ -65,11 +65,35 @@ def set_reader(reader: Reader | None) -> None:
     _reader = reader
 
 
+#: The talks being written now. A page asks every 2 seconds while a talk says
+#: "writing"; past STALE_WRITING each of those asks used to start another writer,
+#: every one of them a model call on the student's own key.
+_writing: set[uuid.UUID] = set()
+_writing_lock = threading.Lock()
+
+
 def _write_later(episode_id: uuid.UUID) -> None:
-    with Session(db.engine) as session:
-        found = session.get(Episode, episode_id)
-        with student_keys.acting_for(found.candidate_id if found else None):
-            episodes.write(session, get_reader(), get_llm(), episode_id)
+    with _writing_lock:
+        if episode_id in _writing:
+            return
+        _writing.add(episode_id)
+    try:
+        with Session(db.engine) as session:
+            found = session.get(Episode, episode_id)
+            with student_keys.acting_for(found.candidate_id if found else None):
+                while found is not None:
+                    said_by = found.counselor_id
+                    episodes.write(session, get_reader(), get_llm(), episode_id)
+                    session.refresh(found)
+                    if found.status != "ready" or found.counselor_id == said_by:
+                        break
+                    # Another mentor was picked while this was being written: it is theirs now.
+                    found.status = "writing"
+                    session.add(found)
+                    session.commit()
+    finally:
+        with _writing_lock:
+            _writing.discard(episode_id)
 
 
 def _resume_if_lost(episode: Episode, tasks: BackgroundTasks) -> None:

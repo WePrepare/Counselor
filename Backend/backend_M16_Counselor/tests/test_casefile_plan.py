@@ -87,7 +87,8 @@ def test_a_promise_from_last_time_is_held_to_what_actually_happened():
         "created_at": (NOW - timedelta(days=6)).isoformat(),
     }
     promise = build(previous=previous).fact("promise")
-    assert promise.data == {"promised": 2, "done": 1, "kept": False}
+    assert (promise.data["promised"], promise.data["done"]) == (2, 1)
+    assert not promise.data["kept"] and not promise.data["open"]
     assert "did 1" in promise.text
     assert build(previous=previous).fact("first") is None
 

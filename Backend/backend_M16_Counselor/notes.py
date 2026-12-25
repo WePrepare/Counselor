@@ -41,7 +41,17 @@ from typing import Any
 
 from ai_core.timeutil import as_utc
 
-from .casefile import MODE_WORDS, Fact, _Facts, parse_time, plural, quote, short_question, when
+from .casefile import (
+    MODE_WORDS,
+    Fact,
+    _Facts,
+    heard,
+    parse_time,
+    plural,
+    quote,
+    short_question,
+    when,
+)
 
 #: The notes' statuses (M06 report `_status`): held, and needs work in the
 #: order the one to work on first is chosen — a wrong idea before a missing one.
@@ -444,20 +454,6 @@ def _first_answer(q: dict[str, Any]) -> str:
         ):
             return heard(str(exchange["text"]), exchange.get("unsure") or [])
     return ""
-
-
-def heard(text: str, unsure: list) -> str:
-    """`text` with every unsure range (start, end) as an ellipsis."""
-    out, at = [], 0
-    for span in sorted((int(a), int(b)) for a, b in unsure):
-        start, end = span
-        if start < at or end <= start:
-            continue
-        out.append(text[at:start])
-        out.append("\u2026")
-        at = end
-    out.append(text[at:])
-    return "".join(out)
 
 
 def _first_to_work_on(work: list[dict[str, Any]]) -> dict[str, Any] | None:
