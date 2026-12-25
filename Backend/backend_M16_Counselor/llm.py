@@ -82,7 +82,10 @@ JOBS: dict[str, JobSpec] = {
 #: Request fields that are extensions to the base dialect and may be refused.
 OPTIONAL_FIELDS = ("reasoning_effort", "include_reasoning")
 
-_CALLS = ThreadPoolExecutor(max_workers=2, thread_name_prefix="m16-llm")
+#: A thread here only waits for the model: this is how many students can be waiting at once.
+_CALLS = ThreadPoolExecutor(
+    max_workers=int(os.getenv("M16_MODEL_CALLS", "64")), thread_name_prefix="m16-llm"
+)
 
 
 @dataclass
