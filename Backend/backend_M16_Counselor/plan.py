@@ -63,7 +63,7 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
         steps.append(
             {
                 "id": f"P{len(steps) + 1}",
-                # Its format only when the drive is one we know: a company typed with no drive picked
+                # Its format only for a drive we know: a company typed with no drive picked
                 # opened the ordinary setup under this title (25 Dec live run).
                 "title": f"An interview in {case.drive['label']}'s format"
                 if _drive_mock(case.drive) != "/practice"
