@@ -33,7 +33,7 @@ import json
 import re
 from typing import Any
 
-from .casefile import CaseFile
+from .casefile import CaseFile, days_away
 from .counselors import Counselor, address, named
 from .llm import JOB_SCRIPT, LLM
 
@@ -299,13 +299,16 @@ def template_script(case: CaseFile, counselor: Counselor, steps: list[dict], ask
         text = (
             "Last time you said you'd practise, and you did. That matters."
             if promise.data.get("kept")
+            else f"You said {promise.data.get('promised')} before {promise.data.get('by')}. "
+            f"That's {promise.data.get('done')} so far, and there's still time."
+            if promise.data.get("open")
             else f"Last time you said {promise.data.get('promised')}, and you did {promise.data.get('done')}. That's alright, let's reset."
         )
         lines["trend"].append((text, [promise.id]))
     drive = f("drive")
     if drive:
         lines["trend"].append(
-            (f"{drive.data['label']} is {drive.data['days']} days away.", [drive.id])
+            (f"{drive.data['label']} is {days_away(drive.data['days'])}.", [drive.id])
         )
 
     held = f("held")
@@ -336,7 +339,7 @@ def template_script(case: CaseFile, counselor: Counselor, steps: list[dict], ask
     for i, step in enumerate(steps):
         lead = ("First", "Then", "And")[min(i, 2)]
         lines["plan"].append(
-            (f"{lead}, {step['title'].lower()}. About {step['minutes']} minutes.", [step["id"]])
+            (f"{lead}, {step['title'][:1].lower()}{step['title'][1:]}. About {step['minutes']} minutes.", [step["id"]])
         )
     if not steps:
         lines["plan"].append(("Pick one topic and do one more interview on it.", [f("name").id]))

@@ -39,7 +39,7 @@ from ai_core.timeutil import as_utc
 #: Statuses M06's report gives a question that held, and that need work —
 #: worst first, so the one to work on is the clearest gap.
 HELD = ("correct",)
-NEEDS_WORK = ("incorrect", "partial", "unanswered")
+NEEDS_WORK = ("incorrect", "partial", "vague", "unsupported", "unanswered")
 #: How long a quote may be, in words, before it is cut at a word.
 QUOTE_WORDS = 22
 #: A gap before an interview worth naming, in days.
@@ -119,6 +119,37 @@ def topic_name(concept_id: str | None, names: dict[str, str]) -> str:
     if concept_id in names:
         return names[concept_id]
     return concept_id.split(":", 1)[-1].replace("_", " ")
+
+
+def resume_line(q: dict[str, Any]) -> str:
+    """The resume line a question asked about (M06 gives a claim's line as its
+    `topic`), or "" for a question about a topic."""
+    if str(q.get("concept_id") or "").startswith("claim:"):
+        return re.sub(r"\s+", " ", str(q.get("topic") or "")).strip().rstrip(".")
+    return ""
+
+
+def about(q: dict[str, Any], names: dict[str, str]) -> str:
+    """What a question was about, as it is said. A resume question's "concept"
+    is the id of a claim, which is not something to say to anybody."""
+    if str(q.get("concept_id") or "").startswith("claim:"):
+        line = resume_line(q)
+        return f"your resume line on {quote(line, 10)}" if line else "a line on your resume"
+    return topic_name(q.get("concept_id"), names)
+
+
+def heard(text: str, unsure: list) -> str:
+    """`text` with every range the recogniser was unsure of (start, end) as an
+    ellipsis: a mishearing is not the student's words, and is never quoted."""
+    out, at = [], 0
+    for start, end in sorted((int(a), int(b)) for a, b in unsure):
+        if start < at or end <= start:
+            continue
+        out.append(text[at:start])
+        out.append("\u2026")
+        at = end
+    out.append(text[at:])
+    return "".join(out)
 
 
 def when(at: datetime | None, today: date) -> str:
@@ -230,13 +261,13 @@ def build(
         _, q = held[0]
         said = _their_words(q)
         deeper = " through the follow-up" if (q.get("depth_reached") or 0) >= 1 else ""
-        topic = topic_name(q.get("concept_id"), names)
+        topic = about(q, names)
         text = f'On "{short_question(q.get("question", ""))}", the answer held up{deeper}.'
         if said:
             text += f' They said: "{quote(said)}"'
         facts.add("best", text, topic=topic, quote=quote(said) if said else "")
 
-    held_topics = _unique(topic_name(q.get("concept_id"), names) or "" for _, q in held)
+    held_topics = _unique(about(q, names) for _, q in held)
     if held_topics:
         facts.add("held", f"What held up: {', '.join(held_topics)}.", topics=held_topics)
 
@@ -244,8 +275,10 @@ def build(
     gap_q = _gap(questions)
     focus = None
     if gap_q is not None:
-        topic = topic_name(gap_q.get("concept_id"), names) or "this topic"
-        focus = {"concept_id": gap_q.get("concept_id") or "", "topic": topic}
+        topic = about(gap_q, names) or "this topic"
+        concept = str(gap_q.get("concept_id") or "")
+        # A resume line is not a topic a focused mock can be planned on.
+        focus = {"concept_id": "" if concept.startswith("claim:") else concept, "topic": topic}
         wrong = (gap_q.get("went_wrong") or [{}])[0]
         said = wrong.get("said") or ""
         why = (wrong.get("why") or gap_q.get("status_detail") or "").rstrip(".")
@@ -262,8 +295,8 @@ def build(
 
     for _, q in questions:
         if q.get("last_time"):
-            about = topic_name(q.get("concept_id"), names) or "this"
-            facts.add("again", f"Asked before about {about}: {q['last_time'].rstrip('.')}.")
+            asked_on = about(q, names) or "this"
+            facts.add("again", f"Asked before about {asked_on}: {q['last_time'].rstrip('.')}.")
             break
 
     # Rhythm: interviews in the last seven days against the goal.
@@ -324,11 +357,16 @@ def build(
         days = (day - today).days
         if 0 <= days <= DRIVE_HORIZON_DAYS:
             label = str(d.get("label") or "the drive")
-            drive = {"label": label, "date": day.isoformat(), "days": days}
+            drive = {
+                "label": label,
+                "date": day.isoformat(),
+                "days": days,
+                "company_id": d.get("company_id"),
+                "drive_id": d.get("drive_id"),
+            }
             facts.add(
                 "drive",
-                f"The {label} drive is {plural(days, 'day')} away, "
-                f"on {day.day} {day.strftime('%B')}.",
+                f"The {label} drive is {days_away(days)}, on {day.day} {day.strftime('%B')}.",
                 **drive,
             )
             break
@@ -350,15 +388,27 @@ def build(
         ask = previous["ask"]
         promised = 1 if previous["answer"] == "one" else int(ask.get("count") or 1)
         since = parse_time(previous.get("answered_at") or previous.get("created_at"))
+        by = _date(ask.get("by"))
         done = sum(1 for t in ended_all if since and t > since)
-        kept = "and they did" if done >= promised else f"and they did {done}"
+        kept = done >= promised
+        # The next talk comes after the next interview, usually before the day they
+        # chose: a promise with days left is on the way, not broken.
+        still_open = not kept and by is not None and today <= by
+        if kept:
+            how = "and they did"
+        elif still_open:
+            how = f"and that day has not come yet: {done} done so far"
+        else:
+            how = f"and they did {done}"
         facts.add(
             "promise",
             f"Last talk they said yes to {plural(promised, 'interview')} before "
-            f"{_day(ask.get('by'))}, {kept}.",
+            f"{_day(ask.get('by'))}, {how}.",
             promised=promised,
             done=done,
-            kept=done >= promised,
+            kept=kept,
+            open=still_open,
+            by=_day(ask.get("by")),
         )
 
     return CaseFile(
@@ -368,7 +418,8 @@ def build(
         this_week=this_week,
         weekly_goal=goal,
         drive=drive,
-        held=[{"topic": t} for t in held_topics],
+        # Two questions can share a topic: the one to fix is not also one to go deeper on.
+        held=[{"topic": t} for t in held_topics if not focus or t != focus["topic"]],
     )
 
 
@@ -379,8 +430,12 @@ def _their_words(q: dict[str, Any]) -> str:
         if point.get("evidence"):
             return str(point["evidence"])
     for exchange in q.get("exchanges") or []:
-        if exchange.get("role") == "candidate" and exchange.get("text"):
-            return str(exchange["text"])
+        if (
+            exchange.get("role") == "candidate"
+            and not exchange.get("retry")
+            and exchange.get("text")
+        ):
+            return heard(str(exchange["text"]), exchange.get("unsure") or [])
     return ""
 
 
@@ -418,9 +473,20 @@ def _unique(items) -> list[str]:  # noqa: ANN001
     return seen
 
 
-def _day(value: Any) -> str:
+def days_away(days: int) -> str:
+    """`today`, `tomorrow`, or `5 days away`."""
+    return {0: "today", 1: "tomorrow"}.get(days) or f"{plural(days, 'day')} away"
+
+
+def _date(value: Any) -> date | None:
     try:
-        day = date.fromisoformat(str(value))
+        return date.fromisoformat(str(value))
     except ValueError:
+        return None
+
+
+def _day(value: Any) -> str:
+    day = _date(value)
+    if day is None:
         return "the day they chose"
     return f"{day.strftime('%A')} {day.day} {day.strftime('%B')}"

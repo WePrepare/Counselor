@@ -15,11 +15,11 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from ai_core.timeutil import as_utc
 
-from .casefile import CaseFile, plural
+from .casefile import CaseFile, days_away, plural
 
 #: How long one practice step takes, as said to the student.
 FOCUSED_MINUTES = 15
@@ -64,9 +64,9 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
             {
                 "id": f"P{len(steps) + 1}",
                 "title": f"An interview in {case.drive['label']}'s format",
-                "why": f"{plural(case.drive['days'], 'day')} to go.",
+                "why": f"It's {days_away(case.drive['days'])}.",
                 "minutes": INTERVIEW_MINUTES,
-                "href": "/practice",
+                "href": _drive_mock(case.drive),
                 "facts": [drive.id],
             }
         )
@@ -143,6 +143,14 @@ def _focused(concept_id: str, topic: str) -> str:
     if not concept_id:
         return "/practice"
     return f"/mock?focus={quote(concept_id)}&label={quote(topic)}"
+
+
+def _drive_mock(drive: dict[str, Any]) -> str:
+    """A mock planned from this drive (Today's own link), when it is one M15 knows."""
+    if drive.get("company_id") and drive.get("drive_id"):
+        params = {"company": drive["company_id"], "drive": drive["drive_id"]}
+        return f"/mock?{urlencode({**params, 'label': drive['label']})}"
+    return "/practice"
 
 
 def _next_sunday(today: date) -> date:
