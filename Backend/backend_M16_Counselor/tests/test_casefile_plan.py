@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from backend_M16_Counselor import casefile, plan
 
@@ -107,3 +107,14 @@ def test_the_ask_is_sized_to_their_own_goal():
     assert ask["count"] == 2
     assert ask["by"] == "2026-11-01"  # this week's Sunday
     assert [o["id"] for o in ask["options"]] == ["yes", "one", "not_now"]
+
+
+def test_the_ask_never_wants_more_than_one_interview_a_day():
+    # Asked on a Saturday, "3 more interviews by Sunday" was not something anybody could keep.
+    case = build()
+    case.weekly_goal, case.this_week = 5, 1
+    saturday = datetime(2026, 12, 26, 9, tzinfo=UTC)
+    assert plan.ask(case, saturday)["text"] == "1 more interview by Sunday 27 December"
+    assert plan.ask(case, saturday - timedelta(days=1))["count"] == 2
+    assert plan.ask(case, saturday - timedelta(days=5))["count"] == 3
+    assert plan.ask(case, saturday + timedelta(days=1))["count"] == 3  # a Sunday asks for next week

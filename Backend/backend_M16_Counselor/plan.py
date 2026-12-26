@@ -111,8 +111,10 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
 def ask(case: CaseFile, now: datetime) -> dict[str, Any]:
     """The one commitment, and the answers on offer."""
     count = max(case.weekly_goal - case.this_week, 1) if case.weekly_goal else 1
-    count = min(count, 3)
-    by = _next_sunday(as_utc(now).date())
+    today = as_utc(now).date()
+    by = _next_sunday(today)
+    # At most one a day: "3 more interviews by Sunday" was asked on a Saturday (26 Dec).
+    count = min(count, 3, (by - today).days)
     by_text = f"{by.strftime('%A')} {by.day} {by.strftime('%B')}"
     # What the counselor says back, so the answer is heard (written by rule:
     # an acknowledgement has no facts in it to get wrong).
