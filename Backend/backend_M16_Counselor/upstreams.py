@@ -36,6 +36,8 @@ class Reader(Protocol):
 
     def report(self, candidate_id: str, session_id: str) -> dict[str, Any] | None: ...
 
+    def rounds(self, candidate_id: str, jd_id: str) -> dict[str, Any] | None: ...
+
     def profile(self, candidate_id: str) -> dict[str, Any] | None: ...
 
     def mastery(self, candidate_id: str) -> dict[str, Any] | None: ...
@@ -82,6 +84,12 @@ class Upstreams:
     def report(self, candidate_id: str, session_id: str) -> dict[str, Any] | None:
         sid = urllib.parse.quote(session_id)
         got = self._get("M06", f"/v1/interviews/{sid}/report", candidate_id)
+        return got if isinstance(got, dict) else None
+
+    def rounds(self, candidate_id: str, jd_id: str) -> dict[str, Any] | None:
+        """One job's practice rounds and how often each was done (M06, 2026-12-26)."""
+        asked = urllib.parse.quote(jd_id)
+        got = self._get("M06", f"/v1/interviews/rounds?jd_id={asked}", candidate_id)
         return got if isinstance(got, dict) else None
 
     def profile(self, candidate_id: str) -> dict[str, Any] | None:

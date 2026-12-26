@@ -62,6 +62,9 @@ class FakeReader:
             else None
         )
 
+    def rounds(self, candidate_id: str, jd_id: str):
+        return None
+
     def profile(self, candidate_id: str):
         if not self.m04:
             return None

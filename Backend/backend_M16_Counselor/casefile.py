@@ -19,6 +19,7 @@ What is a fact here, and where it comes from:
     rhythm    interviews this week against the goal       M06 history + M04 goal
     away      a long gap before this interview            M06 history
     drive     the next drive and how far it is            M04 profile
+    job       the job they practise for, and what's left  M06 rounds
     moved     topics whose estimate rose since last time  M04 trajectory
     promise   what they said yes to last talk, and did    the last episode + history
     first     this is the first talk                      M16 itself
@@ -75,6 +76,8 @@ class CaseFile:
     weekly_goal: int = 0
     #: The next drive within the horizon: {"label", "date", "days"}, or None.
     drive: dict[str, Any] | None = None
+    #: The job their latest round was for: {"jd_id", "name", "done", "untried"}, or None.
+    job: dict[str, Any] | None = None
     #: Topics that held, for a "go further" step when nothing needs work.
     held: list[dict[str, str]] = field(default_factory=list)
 
@@ -121,6 +124,29 @@ def topic_name(concept_id: str | None, names: dict[str, str]) -> str:
     return concept_id.split(":", 1)[-1].replace("_", " ")
 
 
+def drive_name(label: str) -> str:
+    """ "Learnly campus" of "Learnly campus drive": every line here adds the word itself."""
+    return re.sub(r"\s+drive$", "", label.strip(), flags=re.I) or label
+
+
+def first_name(name: str) -> str:
+    """What to call them aloud: "Hi Rohit", not "Hi Rohit Menon". A name that starts with an
+    initial is said whole."""
+    first = name.split(" ")[0]
+    return first if len(first.strip(".")) > 2 else name
+
+
+def written(q: dict[str, Any]) -> bool:
+    """A question written for one job (M06 `rounds.py`). It is on no topic of the skill graph and
+    has no score, and it is what the student is practising for."""
+    return q.get("source") == "written"
+
+
+def matters(q: dict[str, Any]) -> bool:
+    """Judged surely enough, or about the job itself: before any other question."""
+    return bool(q.get("scored")) or written(q)
+
+
 def resume_line(q: dict[str, Any]) -> str:
     """The resume line a question asked about (M06 gives a claim's line as its
     `topic`), or "" for a question about a topic."""
@@ -135,6 +161,9 @@ def about(q: dict[str, Any], names: dict[str, str]) -> str:
     if str(q.get("concept_id") or "").startswith("claim:"):
         line = resume_line(q)
         return f"your resume line on {quote(line, 10)}" if line else "a line on your resume"
+    if written(q) and not q.get("concept_id"):
+        words = str(q.get("topic") or "").split()
+        return " ".join(w if w.isupper() else w.lower() for w in words)
     return topic_name(q.get("concept_id"), names)
 
 
@@ -200,13 +229,14 @@ def build(
     trajectory: dict[str, Any] | None,
     previous: dict[str, Any] | None,
     counselor_name: str,
+    job: dict[str, Any] | None = None,
 ) -> CaseFile:
     """The facts for one talk.
 
     `covered` are the interviews this talk is about (M06 summaries, newest
     first) and `reports` their reports by id; `history` is every interview
     the student has had; `previous` is the last talk (models.Episode as a
-    dict) or None.
+    dict) or None; `job` is M06's rounds for the job practised last, or None.
     """
     today = as_utc(now).date()
     facts = _Facts()
@@ -241,11 +271,14 @@ def build(
         used = report.get("minutes_used")
         planned = report.get("minutes_planned") or item.get("requested_minutes")
         mode = MODE_WORDS.get(str(item.get("mode") or report.get("mode") or ""), "practice")
+        kind = f"a {mode} interview"
+        if item.get("round_title"):
+            kind = f'a "{item["round_title"]}" round for a job they want'
         minutes = f" in {round(used)} minutes" if isinstance(used, int | float) else ""
         plan_note = f" ({planned} planned)" if planned and isinstance(used, int | float) else ""
         facts.add(
             "session",
-            f"{when(ended, today).capitalize()}, a {mode} interview: "
+            f"{when(ended, today).capitalize()}, {kind}: "
             f"{plural(len(qs), 'question')}{minutes}{plan_note}.",
             session_id=sid,
             questions=len(qs),
@@ -255,7 +288,7 @@ def build(
     # The best answer: it held, it went deepest, and it was scored if any was.
     held = [(sid, q) for sid, q in questions if q.get("status") in HELD]
     held.sort(
-        key=lambda p: (bool(p[1].get("scored")), p[1].get("depth_reached") or 0), reverse=True
+        key=lambda p: (matters(p[1]), p[1].get("depth_reached") or 0), reverse=True
     )
     if held:
         _, q = held[0]
@@ -278,13 +311,16 @@ def build(
         facts.add("held", f"What held up: {', '.join(held_topics)}.", topics=held_topics)
 
     # The one to work on: M06's own focus first, then the worst status.
-    gap_q = _gap(questions)
+    gap_sid, gap_q = _gap(questions)
     focus = None
     if gap_q is not None:
         topic = about(gap_q, names) or "this topic"
         concept = str(gap_q.get("concept_id") or "")
         # A resume line is not a topic a focused mock can be planned on.
         focus = {"concept_id": "" if concept.startswith("claim:") else concept, "topic": topic}
+        asked_for = next((c.get("jd_id") for c in covered if str(c.get("id")) == gap_sid), None)
+        if written(gap_q) and asked_for:
+            focus["jd_id"] = str(asked_for)
         wrong = (gap_q.get("went_wrong") or [{}])[0]
         said = wrong.get("said") or ""
         why = (wrong.get("why") or gap_q.get("status_detail") or "").rstrip(".")
@@ -372,10 +408,33 @@ def build(
             }
             facts.add(
                 "drive",
-                f"The {label} drive is {days_away(days)}, on {day.day} {day.strftime('%B')}.",
+                f"The {drive_name(label)} drive is {days_away(days)}, "
+                f"on {day.day} {day.strftime('%B')}.",
                 **drive,
             )
             break
+
+    # The job they are practising for, and what they have not tried for it.
+    preparing = None
+    if job and job.get("jd_id") and job.get("practised"):
+        rounds = [r for r in job.get("rounds") or [] if r.get("title")]
+        name_of = str(job.get("company") or job.get("role") or "this job")
+        # The full interview last: the short rounds are what builds up to it.
+        rounds.sort(key=lambda r: r.get("id") == "full")
+        preparing = {
+            "jd_id": str(job["jd_id"]),
+            "name": name_of,
+            "done": int(job["practised"]),
+            "untried": [str(r["title"]) for r in rounds if not r.get("practised")],
+        }
+        role = f" ({job['role']})" if job.get("company") and job.get("role") else ""
+        left = ", ".join(preparing["untried"])
+        facts.add(
+            "job",
+            f"They are practising for {name_of}{role}: {plural(preparing['done'], 'round')} so far."
+            + (f" Not tried yet: {left}." if left else " They have tried every kind of round."),
+            **preparing,
+        )
 
     # What moved: topics whose estimate rose between their last two points.
     moved = []
@@ -418,12 +477,13 @@ def build(
         )
 
     return CaseFile(
-        name=name,
+        name=first_name(name),
         facts=facts.items,
         focus=focus,
         this_week=this_week,
         weekly_goal=goal,
         drive=drive,
+        job=preparing,
         # Two questions can share a topic: the one to fix is not also one to go deeper on.
         held=[
             {"topic": t, "concept_id": held_ids.get(t, "")}
@@ -449,16 +509,15 @@ def _their_words(q: dict[str, Any]) -> str:
     return ""
 
 
-def _gap(questions: list[tuple[str, dict[str, Any]]]) -> dict[str, Any] | None:
-    worst = None
+def _gap(questions: list[tuple[str, dict[str, Any]]]) -> tuple[str, dict[str, Any] | None]:
+    """The question to work on, and the interview it was in: the worst status, then what
+    matters most, then the newest."""
     for status in NEEDS_WORK:
-        found = [q for _, q in questions if q.get("status") == status]
-        # A scored question before an unscored one: its judgement is surer.
-        found.sort(key=lambda q: bool(q.get("scored")), reverse=True)
+        found = [pair for pair in questions if pair[1].get("status") == status]
+        found.sort(key=lambda pair: matters(pair[1]), reverse=True)
         if found:
-            worst = found[0]
-            break
-    return worst
+            return found[0]
+    return "", None
 
 
 def _the_idea(q: dict[str, Any]) -> str:
