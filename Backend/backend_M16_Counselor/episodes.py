@@ -204,6 +204,8 @@ def _write(db: Session, reader: Reader, llm: LLM, episode: Episode, now: datetim
         .order_by(desc(Episode.created_at))
     ).first()
     counselor = counselors.get(episode.counselor_id)
+    # Covered interviews are newest first: the job practised last is the one to talk about.
+    jd_id = next((str(c["jd_id"]) for c in covered if c.get("jd_id") and c.get("round")), None)
     case = casefile.build(
         now=now,
         covered=covered,
@@ -214,6 +216,7 @@ def _write(db: Session, reader: Reader, llm: LLM, episode: Episode, now: datetim
         trajectory=reader.trajectory(cid),
         previous=previous.model_dump(mode="json") if previous else None,
         counselor_name=counselor.name,
+        job=reader.rounds(cid, jd_id) if jd_id else None,
     )
     steps = plan.actions(case)
     ask = plan.ask(case, now)

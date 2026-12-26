@@ -33,7 +33,7 @@ import json
 import re
 from typing import Any
 
-from .casefile import CaseFile, days_away
+from .casefile import CaseFile, days_away, plural
 from .counselors import Counselor, address, named
 from .llm import JOB_SCRIPT, LLM
 
@@ -311,6 +311,12 @@ def template_script(case: CaseFile, counselor: Counselor, steps: list[dict], ask
             (f"{drive.data['label']} is {days_away(drive.data['days'])}.", [drive.id])
         )
 
+    job = f("job")
+    if job:
+        lines["trend"].append(
+            (f"You've done {plural(job.data['done'], 'round')} for {job.data['name']}.", [job.id])
+        )
+
     held = f("held")
     if best and best.data.get("topic"):
         lines["well"].append(
@@ -329,7 +335,7 @@ def template_script(case: CaseFile, counselor: Counselor, steps: list[dict], ask
         lines["didnt"].append((f"The one to fix is {gap.data['topic']}.", [gap.id]))
         if said:
             lines["didnt"].append(
-                (f'You said, "{said}" Honest. Now let\'s make sure you know it.', [gap.id])
+                (f'You said, "{said}" That\'s the answer to work on.', [gap.id])
             )
     else:
         lines["didnt"].append(

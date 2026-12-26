@@ -19,7 +19,7 @@ from urllib.parse import quote, urlencode
 
 from ai_core.timeutil import as_utc
 
-from .casefile import CaseFile, days_away, plural
+from .casefile import CaseFile, days_away, drive_name, plural
 
 #: How long one practice step takes, as said to the student.
 FOCUSED_MINUTES = 15
@@ -32,6 +32,10 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
     """At most three steps, the first the one that matters most."""
     steps: list[dict[str, Any]] = []
     gap = case.fact("gap")
+    # "The next one asks harder" is true of a topic. A job's round is practised as a round.
+    deeper = next((h for h in case.held if h.get("concept_id")), None) or (
+        case.held[0] if case.held and not case.job else None
+    )
     if case.focus and gap:
         topic = case.focus["topic"]
         steps.append(
@@ -40,13 +44,13 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
                 "title": f"Practise {topic} again",
                 "why": f"It's the one that didn't hold ({gap.id}).",
                 "minutes": FOCUSED_MINUTES,
-                "href": _focused(case.focus["concept_id"], topic),
+                "href": _focused(case.focus["concept_id"], topic, case.focus.get("jd_id", "")),
                 "facts": [gap.id],
             }
         )
-    elif case.held:
+    elif deeper:
         # Nothing needs work: go further where it held (a harder follow-up).
-        topic = case.held[0]["topic"]
+        topic = deeper["topic"]
         held = case.fact("held")
         steps.append(
             {
@@ -54,12 +58,33 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
                 "title": f"Go deeper on {topic}",
                 "why": "It held - the next one asks harder.",
                 "minutes": FOCUSED_MINUTES,
-                "href": _focused(case.held[0].get("concept_id", ""), topic),
+                "href": _focused(deeper.get("concept_id", ""), topic),
                 "facts": [held.id] if held else [],
             }
         )
     drive = case.fact("drive")
-    if case.drive and case.drive["days"] <= DRIVE_SOON_DAYS and drive:
+    soon = bool(case.drive and drive and case.drive["days"] <= DRIVE_SOON_DAYS)
+    job = case.fact("job")
+    if case.job and job and (not soon or _same_company(case.job["name"], case.drive["label"])):
+        # The job itself: a round of it they have not tried, before another ordinary mock.
+        untried = case.job["untried"]
+        steps.append(
+            {
+                "id": f"P{len(steps) + 1}",
+                "title": f'Try the "{untried[0]}" round for {case.job["name"]}'
+                if untried
+                else f"Another round for {case.job['name']}",
+                "why": f"The drive is {days_away(case.drive['days'])}."
+                if soon
+                else "You haven't tried that one yet."
+                if untried
+                else "New questions every time.",
+                "minutes": INTERVIEW_MINUTES,
+                "href": f"/mock/for/{quote(case.job['jd_id'])}",
+                "facts": [job.id, *([drive.id] if soon else [])],
+            }
+        )
+    elif soon:
         steps.append(
             {
                 "id": f"P{len(steps) + 1}",
@@ -67,7 +92,7 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
                 # opened the ordinary setup under this title (25 Dec live run).
                 "title": f"An interview in {case.drive['label']}'s format"
                 if _drive_mock(case.drive) != "/practice"
-                else f"A mock interview before the {case.drive['label']} drive",
+                else f"A mock interview before the {drive_name(case.drive['label'])} drive",
                 "why": f"It's {days_away(case.drive['days'])}.",
                 "minutes": INTERVIEW_MINUTES,
                 "href": _drive_mock(case.drive),
@@ -75,16 +100,16 @@ def actions(case: CaseFile) -> list[dict[str, Any]]:
             }
         )
     held = case.fact("held")
-    if case.focus and case.held and held and len(steps) < 3:
+    if case.focus and deeper and held and len(steps) < 3:
         # The gap comes first; where it held, the next one asks harder.
-        topic = case.held[0]["topic"]
+        topic = deeper["topic"]
         steps.append(
             {
                 "id": f"P{len(steps) + 1}",
                 "title": f"Go deeper on {topic}",
                 "why": "It held - the next one asks harder.",
                 "minutes": FOCUSED_MINUTES,
-                "href": _focused(case.held[0].get("concept_id", ""), topic),
+                "href": _focused(deeper.get("concept_id", ""), topic),
                 "facts": [held.id],
             }
         )
@@ -145,9 +170,15 @@ def ask(case: CaseFile, now: datetime) -> dict[str, Any]:
     }
 
 
-def _focused(concept_id: str, topic: str) -> str:
+def _same_company(job: str, drive: str) -> bool:
+    """Whether a job and a drive, each named by the student, are the same company's."""
+    a, b = job.casefold().strip(), drive.casefold().strip()
+    return bool(a and b) and (a in b or b in a)
+
+
+def _focused(concept_id: str, topic: str, jd_id: str = "") -> str:
     if not concept_id:
-        return "/practice"
+        return f"/mock/for/{quote(jd_id)}" if jd_id else "/practice"
     return f"/mock?focus={quote(concept_id)}&label={quote(topic)}"
 
 
